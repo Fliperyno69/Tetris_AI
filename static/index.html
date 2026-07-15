@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tetris AI • Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'], },
+                extend: { colors: { brand: { 500: '#ef4444', 600: '#dc2626' } } }
+            }
+        }
+    </script>
+
+    <style>
+        body { transition: background-color 0.3s, color 0.3s; }
+        .panel { transition: background-color 0.3s, border-color 0.3s; }
+        .dark body { background-color: #050505; color: #e5e5e5; }
+        .dark .panel { background-color: #111111; border: 1px solid #222; }
+        body { background-color: #f4f4f5; color: #18181b; }
+        .panel { background-color: #ffffff; border: 1px solid #e4e4e7; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        canvas { image-rendering: pixelated; }
+        ::-webkit-scrollbar { width: 6px; }
+        .dark ::-webkit-scrollbar-track { background: #050505; }
+        .dark ::-webkit-scrollbar-thumb { background: #333; }
+        ::-webkit-scrollbar-track { background: #f4f4f5; }
+        ::-webkit-scrollbar-thumb { background: #d4d4d8; }
+    </style>
+</head>
+<body class="antialiased h-screen w-full overflow-hidden p-4 md:p-6 flex justify-center">
+
+    <div class="max-w-[1600px] w-full h-full flex flex-col gap-4 md:gap-6">
+
+        <header class="flex justify-between items-center w-full shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-brand-600 rounded-lg flex items-center justify-center text-white shadow-lg shadow-brand-500/30">
+                    <i class="ph-bold ph-brain text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-2xl tracking-tight leading-none">TETRIS<span class="text-brand-500">.AI</span></h1>
+                    <p class="text-xs font-mono opacity-60 mt-0.5">RL_DQN_PROTOCOL_v2</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="toggleTheme()" class="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition">
+                    <i id="theme-icon" class="ph-fill ph-sun text-xl"></i>
+                </button>
+                <div id="status-badge" class="flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-bold tracking-wider transition-colors bg-zinc-100 border-zinc-200 text-zinc-500 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-500">
+                    <div id="status-dot" class="w-2 h-2 rounded-full bg-current opacity-50"></div>
+                    <span id="status-text">DISCONNECTED</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="w-full flex-1 min-h-0 flex flex-col gap-4 md:gap-6">
+
+            <div class="flex-[3] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6">
+
+                <div class="lg:col-span-4 flex flex-col gap-4 h-full min-h-0">
+                    <div class="grid grid-cols-2 gap-4 flex-[2] min-h-0">
+                        <div class="panel p-5 rounded-xl flex flex-col justify-between relative overflow-hidden group">
+                            <div class="absolute right-0 top-0 p-3 opacity-10"><i class="ph-fill ph-trophy text-4xl"></i></div>
+                            <span class="text-[10px] font-bold uppercase opacity-50 tracking-wider">Mean Reward</span>
+                            <span id="mean-reward" class="text-3xl font-mono font-bold text-brand-500">0.00</span>
+                        </div>
+                        <div class="panel p-5 rounded-xl flex flex-col justify-between">
+                            <span class="text-[10px] font-bold uppercase opacity-50 tracking-wider">Total Steps</span>
+                            <span id="total-steps" class="text-2xl font-mono font-bold">0</span>
+                        </div>
+                        <div class="panel p-5 rounded-xl flex flex-col justify-between col-span-2">
+                            <div class="flex justify-between items-end">
+                                <span class="text-[10px] font-bold uppercase opacity-50 tracking-wider">Exploration (Epsilon)</span>
+                                <span id="epsilon-val" class="text-lg font-mono font-bold text-blue-500">0%</span>
+                            </div>
+                            <div class="w-full bg-zinc-200 dark:bg-zinc-800 h-2 rounded-full mt-3 overflow-hidden">
+                                <div id="epsilon-bar" class="bg-blue-500 h-full rounded-full transition-all duration-500 w-0"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="panel p-5 rounded-xl flex flex-col gap-3 shrink-0">
+                        <div class="grid grid-cols-2 gap-3">
+                            <button onclick="controlAI('pause')" class="py-3 px-4 rounded-lg font-bold text-sm bg-zinc-200 hover:bg-zinc-300 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-300 transition">PAUSE</button>
+                            <button onclick="controlAI('resume')" class="py-3 px-4 rounded-lg font-bold text-sm bg-brand-600 hover:bg-brand-500 text-white shadow-lg shadow-brand-500/20 transition">RESUME</button>
+                        </div>
+                        <a href="/export/csv" target="_blank" class="block text-center py-2 text-xs font-bold opacity-50 hover:opacity-100 hover:text-brand-500 transition">DOWNLOAD DATASET</a>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 flex flex-col h-full min-h-0">
+                    <div class="panel p-1 rounded-2xl h-full flex flex-col relative overflow-hidden group">
+                        <div class="absolute top-4 left-4 z-10 flex gap-2">
+                            <span class="px-2 py-1 bg-black/50 backdrop-blur rounded text-[10px] font-mono font-bold text-white border border-white/10">LIVE VISION</span>
+                            <span class="px-2 py-1 bg-brand-600 rounded text-[10px] font-mono font-bold text-white animate-pulse">REC</span>
+                        </div>
+                        <div class="absolute top-4 right-4 z-10 bg-black/80 dark:bg-black/60 backdrop-blur border border-white/10 p-2 rounded-xl shadow-xl">
+                            <p class="text-[8px] text-center text-zinc-400 font-bold uppercase mb-1">Next</p>
+                            <canvas id="next-piece-canvas" width="60" height="60"></canvas>
+                        </div>
+                        <div class="flex-1 bg-[#09090b] rounded-xl relative flex items-center justify-center overflow-hidden p-2 border border-white/5">
+                            <img id="live-stream" src="" class="h-full w-full object-contain opacity-40 grayscale transition-all duration-500" alt="">
+                            <div id="no-stream-msg" class="absolute inset-0 flex flex-col items-center justify-center text-zinc-600">
+                                <i class="ph-fill ph-video-camera-slash text-5xl mb-3"></i>
+                                <span class="text-xs font-mono tracking-widest">SIGNAL LOST</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-[2] min-h-[200px] w-full pb-2">
+                <div class="panel p-5 md:p-6 rounded-xl h-full flex flex-col">
+                    <div class="flex justify-between items-center mb-3 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 bg-brand-500/10 rounded-lg text-brand-500">
+                                <i class="ph-bold ph-chart-line-up"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold uppercase tracking-wider">Performance History</h3>
+                                <p class="text-[10px] opacity-50 font-mono">Real-time Reward Tracking</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-4 text-xs font-mono opacity-50">
+                            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-brand-500 rounded-full"></span> Mean Reward</span>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 w-full relative min-h-0">
+                        <canvas id="rewardChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // --- 1. THEME LOGIC ---
+        function toggleTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.classList.replace('ph-sun', 'ph-moon');
+                updateChartColor('light');
+            } else {
+                html.classList.add('dark');
+                icon.classList.replace('ph-moon', 'ph-sun');
+                updateChartColor('dark');
+            }
+        }
+
+        // --- 2. WEBSOCKET ---
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${window.location.host}/ws/view`);
+            const imgEl = document.getElementById('live-stream');
+            const msgEl = document.getElementById('no-stream-msg');
+            const statusText = document.getElementById('status-text');
+            const statusBadge = document.getElementById('status-badge');
+            const statusDot = document.getElementById('status-dot');
+
+            ws.onopen = () => {
+                statusText.innerText = "ONLINE";
+                statusDot.classList.replace('opacity-50', 'opacity-100');
+                statusDot.classList.add('bg-brand-500');
+                statusBadge.classList.add('border-brand-500', 'text-brand-500');
+            };
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if(imgEl) { imgEl.src = "data:image/jpeg;base64," + data.image; imgEl.classList.remove('opacity-40', 'grayscale'); msgEl.style.display = 'none'; }
+                    if(typeof drawNextPiece === 'function') drawNextPiece(data.next_piece);
+                } catch (e) {
+                    if(imgEl) { imgEl.src = "data:image/jpeg;base64," + event.data; imgEl.classList.remove('opacity-40', 'grayscale'); msgEl.style.display = 'none'; }
+                }
+            };
+            ws.onclose = () => {
+                statusText.innerText = "OFFLINE";
+                statusDot.classList.remove('bg-brand-500');
+                statusBadge.classList.remove('border-brand-500', 'text-brand-500');
+                if(imgEl) imgEl.classList.add('opacity-40', 'grayscale');
+                if(msgEl) msgEl.style.display = 'flex';
+                setTimeout(connectWebSocket, 2000);
+            };
+        }
+
+        // --- 3. CHART & NEXT PIECE ---
+        const SHAPES = [ [[1, 1, 1, 1]], [[1, 1], [1, 1]], [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]], [[0, 1, 1], [1, 1, 0]], [[0, 1, 0], [1, 1, 1]], [[1, 1, 0], [0, 1, 1]] ];
+        const ctx = document.getElementById('rewardChart').getContext('2d');
+        let rewardChart;
+
+        function initChart() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const color = isDark ? '#ef4444' : '#dc2626';
+            const gridColor = isDark ? '#333' : '#e5e5e5';
+            const textColor = isDark ? '#666' : '#999';
+
+            let gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, isDark ? 'rgba(239, 68, 68, 0.5)' : 'rgba(220, 38, 38, 0.3)');
+            gradient.addColorStop(1, isDark ? 'rgba(239, 68, 68, 0.0)' : 'rgba(220, 38, 38, 0.0)');
+
+            rewardChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Mean Reward',
+                        data: [],
+                        borderColor: color,
+                        backgroundColor: gradient,
+                        borderWidth: 2,
+                        tension: 0.3,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBackgroundColor: color,
+                        pointHoverBorderColor: '#fff',
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? 'rgba(0,0,0,0.8)' : 'rgba(255,255,255,0.9)',
+                            titleColor: isDark ? '#fff' : '#000',
+                            bodyColor: isDark ? '#ccc' : '#333',
+                            displayColors: false,
+                            callbacks: { label: (c) => 'Reward: ' + c.parsed.y.toFixed(2) }
+                        }
+                    },
+                    scales: {
+                        x: { display: false },
+                        y: {
+                            grid: { color: gridColor, borderDash: [4, 4], drawBorder: false },
+                            ticks: { color: textColor, font: { family: 'JetBrains Mono', size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChartColor(theme) {
+            if (!rewardChart) return;
+            const isDark = theme === 'dark';
+            const color = isDark ? '#ef4444' : '#dc2626';
+            const gridColor = isDark ? '#333' : '#e5e5e5';
+            const textColor = isDark ? '#666' : '#999';
+
+            rewardChart.data.datasets[0].borderColor = color;
+            rewardChart.data.datasets[0].pointHoverBackgroundColor = color;
+
+            let gradient = ctx.createLinearGradient(0, 0, 0, 400);
+            gradient.addColorStop(0, isDark ? 'rgba(239, 68, 68, 0.5)' : 'rgba(220, 38, 38, 0.3)');
+            gradient.addColorStop(1, isDark ? 'rgba(239, 68, 68, 0.0)' : 'rgba(220, 38, 38, 0.0)');
+
+            rewardChart.data.datasets[0].backgroundColor = gradient;
+            rewardChart.options.scales.y.grid.color = gridColor;
+            rewardChart.options.scales.y.ticks.color = textColor;
+            rewardChart.update();
+        }
+
+        const nextCanvas = document.getElementById('next-piece-canvas');
+        const nextCtx = nextCanvas.getContext('2d');
+        function drawNextPiece(shapeIdx) {
+            nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+            if (shapeIdx === null || shapeIdx === undefined) return;
+            const shape = SHAPES[shapeIdx];
+            const blockSize = 12;
+            const offsetX = (60 - shape[0].length * blockSize) / 2;
+            const offsetY = (60 - shape.length * blockSize) / 2;
+            nextCtx.fillStyle = '#ffffff';
+            for (let r = 0; r < shape.length; r++) { for (let c = 0; c < shape[0].length; c++) { if (shape[r][c]) nextCtx.fillRect(offsetX + c * blockSize, offsetY + r * blockSize, blockSize-1, blockSize-1); } }
+        }
+
+        async function fetchData() {
+            try {
+                const [metricsRes] = await Promise.all([fetch('/metrics/history?limit=300')]);
+                const metricsData = await metricsRes.json();
+                if (metricsData.length > 0) {
+                    const latest = metricsData[metricsData.length - 1];
+                    document.getElementById('total-steps').innerText = latest.step.toLocaleString();
+                    document.getElementById('mean-reward').innerText = latest.reward.toFixed(2);
+                    const eps = (latest.epsilon * 100);
+                    document.getElementById('epsilon-val').innerText = eps.toFixed(1) + "%";
+                    document.getElementById('epsilon-bar').style.width = eps + "%";
+                    rewardChart.data.labels = metricsData.map(() => "");
+                    rewardChart.data.datasets[0].data = metricsData.map(d => d.reward);
+                    rewardChart.update('none');
+                }
+            } catch (e) {}
+        }
+        async function controlAI(action) { await fetch(`/control/${action}`, { method: 'POST' }); }
+
+        // Start
+        initChart();
+        fetchData();
+        setInterval(fetchData, 2000);
+        connectWebSocket();
+    </script>
+</body>
+</html>
