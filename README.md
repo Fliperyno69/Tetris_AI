@@ -30,6 +30,8 @@ Tento projekt vznikl jako praktická část maturitní práce. Zabývá se aplik
 
 ```
 tetris-ai/
+├── logs/                 # v projektu zde nahrany nejsou musíte si je vytvořit
+├── models/               # v projektu zde nahrany nejsou musíte si je vytvořit
 ├── custom_tetris.py      # Logika hry Tetris a definice Gymnasium prostředí (odměny, penalizace)
 ├── train_tetris.py       # Hlavní skript pro trénování DQN modelu (hyperparametry, callbacky)
 ├── dashboard_logger.py   # Callback pro ukládání metrik z tréninku do SQLite databáze
